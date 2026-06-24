@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "ParentConnect",
+    "slug": "parentconnect",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "parentconnect",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.parentconnect.app"
+    },
+    "android": {
+      "package": "com.parentconnect.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#f5f3ef"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow ParentConnect to access your photos.",
+          "cameraPermission": "Allow ParentConnect to use your camera."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      }
+    }
+  }
+}
