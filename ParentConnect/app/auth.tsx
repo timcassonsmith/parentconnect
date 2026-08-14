@@ -6,21 +6,16 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
-import * as AuthSession from 'expo-auth-session';
+import * as Linking from 'expo-linking';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../api/client';
+import { api, API_URL } from '../api/client';
 import { Colors, Spacing, Radius, Shadow, FontSize } from '../constants/theme';
 import { rs, rf } from '../constants/responsive';
 
 WebBrowser.maybeCompleteAuthSession();
 
-const CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '';
-
-const discovery = {
-  authorizationEndpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
-  tokenEndpoint: 'https://oauth2.googleapis.com/token',
-};
+const returnUrl = Linking.createURL('auth');
 
 export default function AuthScreen() {
   const router = useRouter();
@@ -30,34 +25,44 @@ export default function AuthScreen() {
 
   const tablet = width >= 768;
   const maxWidth = tablet ? 480 : undefined;
+  const oauthCallback = `${API_URL}/api/auth/google/callback`;
 
-  // In Expo Go, makeRedirectUri returns an exp:// URI automatically.
-  // In a standalone/dev build it uses the app scheme.
-  const redirectUri = AuthSession.makeRedirectUri({
-    scheme: 'parentconnect',
-    path: 'auth',
-  });
+  const handleGoogleSignIn = async () => {
+    setLoading(true);
+    try {
+      const startUrl =
+        `${API_URL}/api/auth/google/start?return_url=${encodeURIComponent(returnUrl)}`;
+      const result = await WebBrowser.openAuthSessionAsync(startUrl, returnUrl);
 
-  const [request, response, promptAsync] = AuthSession.useAuthRequest(
-    {
-      clientId: CLIENT_ID,
-      redirectUri,
-      scopes: ['openid', 'profile', 'email'],
-      responseType: AuthSession.ResponseType.Token,
-      extraParams: {
-        // Speeds up the consent screen on repeat logins
-        prompt: 'select_account',
-      },
-    },
-    discovery,
-  );
+      if (result.type !== 'success') {
+        if (result.type !== 'cancel') {
+          Alert.alert('Sign In Failed', 'Google sign-in was not completed.');
+        }
+        return;
+      }
 
-  React.useEffect(() => {
-    if (response?.type === 'success') {
-      handleAuthSuccess(response.params.access_token);
+      const parsed = Linking.parse(result.url);
+      const error = parsed.queryParams?.error;
+      if (error) {
+        const msg = Array.isArray(error) ? error[0] : error;
+        Alert.alert('Sign In Failed', String(msg).replace(/_/g, ' '));
+        return;
+      }
+
+      const tokenParam = parsed.queryParams?.access_token;
+      const accessToken = Array.isArray(tokenParam) ? tokenParam[0] : tokenParam;
+      if (!accessToken) {
+        Alert.alert('Sign In Failed', 'No access token returned from Google.');
+        return;
+      }
+
+      await handleAuthSuccess(accessToken);
+    } catch (err: any) {
+      Alert.alert('Sign In Failed', err.message || 'Could not complete sign in.');
+    } finally {
+      setLoading(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [response]);
+  };
 
   const handleAuthSuccess = async (accessToken: string) => {
     setLoading(true);
@@ -65,6 +70,9 @@ export default function AuthScreen() {
       const userResp = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
+      if (!userResp.ok) {
+        throw new Error('Could not fetch Google profile.');
+      }
       const userInfo = await userResp.json();
       const result = await api.googleAuth(accessToken);
       await signIn({
@@ -72,6 +80,7 @@ export default function AuthScreen() {
         name: userInfo.name,
         picture: userInfo.picture,
         isAdmin: result.is_admin,
+        googleAccessToken: accessToken,
       });
       router.replace('/(tabs)');
     } catch (err: any) {
@@ -94,7 +103,6 @@ export default function AuthScreen() {
           </TouchableOpacity>
 
           <View style={[styles.inner, maxWidth ? { maxWidth, alignSelf: 'center', width: '100%' } : null]}>
-            {/* Logo */}
             <View style={styles.logoBlock}>
               <View style={styles.logoIcon}>
                 <Ionicons name="location" size={rs(40)} color={Colors.primary} />
@@ -103,7 +111,6 @@ export default function AuthScreen() {
               <Text style={styles.tagline}>Connecting families with local services</Text>
             </View>
 
-            {/* Benefits */}
             <View style={styles.benefits}>
               {BENEFITS.map((b) => (
                 <View key={b.title} style={styles.benefit}>
@@ -118,11 +125,10 @@ export default function AuthScreen() {
               ))}
             </View>
 
-            {/* Google Sign-In */}
             <TouchableOpacity
               style={[styles.googleBtn, loading && styles.btnDisabled]}
-              onPress={() => promptAsync()}
-              disabled={loading || !request}
+              onPress={handleGoogleSignIn}
+              disabled={loading}
             >
               {loading ? (
                 <ActivityIndicator color={Colors.text} size="small" />
@@ -139,6 +145,21 @@ export default function AuthScreen() {
             <Text style={styles.terms}>
               By signing in, you agree to our Terms of Service and Privacy Policy.
             </Text>
+
+            {__DEV__ && (
+              <View style={styles.devBox}>
+                <Text style={styles.devTitle}>Google Console setup (dev)</Text>
+                <Text style={styles.devText}>
+                  OAuth type: Web application{'\n'}
+                  Add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET to backend .env{'\n'}
+                  Add this redirect URI in Google Cloud Console:
+                </Text>
+                <Text style={styles.devUri} selectable>{oauthCallback}</Text>
+                <Text style={[styles.devText, { marginTop: Spacing.sm }]}>
+                  App return URL: {returnUrl}
+                </Text>
+              </View>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -201,4 +222,15 @@ const styles = StyleSheet.create({
   googleBtnText: { fontSize: FontSize.lg, fontWeight: '600', color: Colors.text },
 
   terms: { fontSize: FontSize.xs, color: Colors.textMuted, textAlign: 'center' },
+
+  devBox: {
+    backgroundColor: '#f0f4ff', borderRadius: Radius.md, padding: Spacing.md,
+    borderWidth: 1, borderColor: '#c7d2fe',
+  },
+  devTitle: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.text, marginBottom: Spacing.xs },
+  devText: { fontSize: FontSize.xs, color: Colors.textSecondary, lineHeight: rf(18) },
+  devUri: {
+    fontSize: FontSize.xs, color: '#4338ca', fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    marginTop: Spacing.xs,
+  },
 });

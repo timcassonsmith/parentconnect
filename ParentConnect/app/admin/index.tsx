@@ -26,12 +26,17 @@ interface Donation {
 }
 
 const API_KEY_FIELDS = [
-  { key: 'supabase_url', label: 'Supabase URL' },
-  { key: 'supabase_service_key', label: 'Supabase Service Key' },
-  { key: 'groq_key', label: 'Groq API Key' },
-  { key: 'google_places_key', label: 'Google Places API Key' },
-  { key: 'stripe_secret_key', label: 'Stripe Secret Key' },
-  { key: 'stripe_webhook_secret', label: 'Stripe Webhook Secret' },
+  { key: 'tavily_key', label: 'Tavily API Key', secret: true, hint: 'Powers AI event/playgroup web search (1,000 free searches/month at tavily.com)' },
+  { key: 'groq_key', label: 'Groq API Key', secret: true, hint: 'Structures AI search results + Snap & Save. Optional if using Ollama only.' },
+  { key: 'google_places_key', label: 'Google Places API Key', secret: true },
+  { key: 'stripe_secret_key', label: 'Stripe Secret Key', secret: true },
+  { key: 'stripe_webhook_secret', label: 'Stripe Webhook Secret', secret: true },
+];
+
+const AI_PROVIDER_OPTIONS: { id: 'auto' | 'groq' | 'ollama'; label: string; desc: string }[] = [
+  { id: 'auto', label: 'Auto', desc: 'Groq when key is set, otherwise Ollama' },
+  { id: 'groq', label: 'Groq', desc: 'Cloud — free tier, good for device testing' },
+  { id: 'ollama', label: 'Ollama', desc: 'Local — unlimited free dev on your PC' },
 ];
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
@@ -48,6 +53,11 @@ export default function AdminScreen() {
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState<Tab>('events');
   const [cacheTtl, setCacheTtl] = useState('7');
+  const [aiProvider, setAiProvider] = useState<'auto' | 'groq' | 'ollama'>('auto');
+  const [ollamaBaseUrl, setOllamaBaseUrl] = useState('http://127.0.0.1:11434');
+  const [ollamaModel, setOllamaModel] = useState('llama3.1:8b');
+  const [groqModel, setGroqModel] = useState('llama-3.1-8b-instant');
+  const [aiTesting, setAiTesting] = useState(false);
   const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
   const [keysSaving, setKeysSaving] = useState(false);
 
@@ -79,7 +89,15 @@ export default function AdminScreen() {
     queryKey: ['admin-settings'],
     queryFn: api.getAdminSettings,
     enabled: tab === 'settings',
-    onSuccess: (data: any) => { if (data?.default_cache_ttl_days) setCacheTtl(data.default_cache_ttl_days); },
+    onSuccess: (data: any) => {
+      if (data?.default_cache_ttl_days) setCacheTtl(data.default_cache_ttl_days);
+      if (data?.ai_provider === 'groq' || data?.ai_provider === 'ollama' || data?.ai_provider === 'auto') {
+        setAiProvider(data.ai_provider);
+      }
+      if (data?.ollama_base_url) setOllamaBaseUrl(data.ollama_base_url);
+      if (data?.ollama_model) setOllamaModel(data.ollama_model);
+      if (data?.groq_model) setGroqModel(data.groq_model);
+    },
   });
   const { data: apiKeysData, isFetching: apiKeysLoading } = useQuery({
     queryKey: ['admin-api-keys'],
@@ -112,16 +130,37 @@ export default function AdminScreen() {
 
   const handleSaveSettings = async () => {
     try {
-      await api.updateAdminSettings({ default_cache_ttl_days: cacheTtl });
+      await api.updateAdminSettings({
+        default_cache_ttl_days: cacheTtl,
+        ai_provider: aiProvider,
+        ollama_base_url: ollamaBaseUrl.trim(),
+        ollama_model: ollamaModel.trim(),
+        groq_model: groqModel.trim(),
+      });
       Alert.alert('Saved', 'Admin settings updated.');
     } catch { Alert.alert('Error', 'Could not save settings.'); }
+  };
+
+  const handleTestAi = async () => {
+    setAiTesting(true);
+    try {
+      const result = await api.testAi();
+      Alert.alert(
+        'AI connection OK',
+        `Provider: ${result.provider}\nResponse: ${result.response}`,
+      );
+    } catch (err: any) {
+      Alert.alert('AI test failed', err.message || 'Could not reach Groq or Ollama.');
+    } finally {
+      setAiTesting(false);
+    }
   };
 
   const handleSaveApiKeys = async () => {
     setKeysSaving(true);
     try {
       await api.updateApiKeys(apiKeys);
-      Alert.alert('Saved', 'API keys updated in database.');
+      Alert.alert('Saved', 'API keys saved (encrypted). Changes apply immediately.');
     } catch { Alert.alert('Error', 'Could not save API keys.'); }
     finally { setKeysSaving(false); }
   };
@@ -289,6 +328,79 @@ export default function AdminScreen() {
                   placeholder="7"
                   placeholderTextColor={Colors.textMuted}
                 />
+
+                <View style={styles.sectionDivider} />
+                <Text style={styles.sectionTitle}>AI extraction & event search</Text>
+                <Text style={styles.fieldDesc}>
+                  What's On uses Tavily (web search) + Groq/Ollama to find playgroups and events
+                  Google Places cannot list. Tavily: 1,000 free searches/month at tavily.com.
+                  Groq/Ollama structures results; Snap & Save uses the same AI stack.
+                </Text>
+
+                <Text style={styles.fieldLabel}>AI provider</Text>
+                <View style={styles.providerRow}>
+                  {AI_PROVIDER_OPTIONS.map((opt) => (
+                    <TouchableOpacity
+                      key={opt.id}
+                      style={[styles.providerChip, aiProvider === opt.id && styles.providerChipActive]}
+                      onPress={() => setAiProvider(opt.id)}
+                    >
+                      <Text style={[styles.providerChipText, aiProvider === opt.id && styles.providerChipTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <Text style={styles.fieldDesc}>{AI_PROVIDER_OPTIONS.find((o) => o.id === aiProvider)?.desc}</Text>
+
+                <Text style={styles.fieldLabel}>Ollama base URL</Text>
+                <TextInput
+                  style={styles.fieldInput}
+                  value={ollamaBaseUrl}
+                  onChangeText={setOllamaBaseUrl}
+                  placeholder="http://127.0.0.1:11434"
+                  placeholderTextColor={Colors.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+
+                <Text style={styles.fieldLabel}>Ollama model</Text>
+                <TextInput
+                  style={styles.fieldInput}
+                  value={ollamaModel}
+                  onChangeText={setOllamaModel}
+                  placeholder="llama3.1:8b"
+                  placeholderTextColor={Colors.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+
+                <Text style={styles.fieldLabel}>Groq model</Text>
+                <TextInput
+                  style={styles.fieldInput}
+                  value={groqModel}
+                  onChangeText={setGroqModel}
+                  placeholder="llama-3.1-8b-instant"
+                  placeholderTextColor={Colors.textMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+
+                <TouchableOpacity
+                  style={[styles.outlineBtn, aiTesting && { opacity: 0.6 }]}
+                  onPress={handleTestAi}
+                  disabled={aiTesting}
+                >
+                  {aiTesting ? (
+                    <ActivityIndicator color={Colors.primary} size="small" />
+                  ) : (
+                    <>
+                      <Ionicons name="flash-outline" size={rs(16)} color={Colors.primary} />
+                      <Text style={styles.outlineBtnText}>Test AI connection</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
                 <TouchableOpacity style={styles.saveBtn} onPress={handleSaveSettings}>
                   <Text style={styles.saveBtnText}>Save Settings</Text>
                 </TouchableOpacity>
@@ -302,10 +414,11 @@ export default function AdminScreen() {
           <View>
             <Text style={styles.tabTitle}>API Key Management</Text>
             <View style={styles.warningBox}>
-              <Ionicons name="warning" size={rs(15)} color="#d97706" />
+              <Ionicons name="shield-checkmark" size={rs(15)} color="#166534" />
               <Text style={styles.warningText}>
-                Keys stored here are saved to the database. Your server .env file takes precedence.
-                This is a convenience tool for updating keys without server access.
+                Keys are encrypted in Neon PostgreSQL using a server-side ENCRYPTION_KEY. Only admins
+                signed in with Google can view or update them. Leave a field unchanged (masked)
+                to keep the existing value. Database keys take priority over .env when set.
               </Text>
             </View>
             {apiKeysLoading ? (
@@ -315,6 +428,9 @@ export default function AdminScreen() {
                 {API_KEY_FIELDS.map((field) => (
                   <View key={field.key} style={[styles.apiKeyRow, tablet && styles.apiKeyRowTablet]}>
                     <Text style={styles.fieldLabel}>{field.label}</Text>
+                    {'hint' in field && field.hint ? (
+                      <Text style={styles.fieldDesc}>{field.hint}</Text>
+                    ) : null}
                     <TextInput
                       style={styles.fieldInput}
                       value={apiKeys[`api_${field.key}`] || ''}
@@ -323,7 +439,7 @@ export default function AdminScreen() {
                       }
                       placeholder={`Enter ${field.label}`}
                       placeholderTextColor={Colors.textMuted}
-                      secureTextEntry
+                      secureTextEntry={field.secret !== false}
                       autoCapitalize="none"
                       autoCorrect={false}
                     />
@@ -516,6 +632,25 @@ const styles = StyleSheet.create({
     padding: Spacing.md, marginBottom: Spacing.md, alignItems: 'flex-start',
   },
   warningText: { flex: 1, fontSize: FontSize.xs, color: '#92400e', lineHeight: rf(17) },
+  sectionDivider: {
+    height: 1, backgroundColor: Colors.border, marginVertical: Spacing.sm,
+  },
+  sectionTitle: { fontSize: FontSize.base, fontWeight: '800', color: Colors.text },
+  providerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  providerChip: {
+    paddingHorizontal: Spacing.md, paddingVertical: rs(8),
+    borderRadius: Radius.full, borderWidth: 1, borderColor: Colors.border,
+    backgroundColor: Colors.background,
+  },
+  providerChipActive: { borderColor: Colors.primary, backgroundColor: Colors.primaryLight },
+  providerChipText: { fontSize: FontSize.sm, color: Colors.textSecondary, fontWeight: '600' },
+  providerChipTextActive: { color: Colors.primary },
+  outlineBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm,
+    borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.full,
+    paddingVertical: Spacing.sm, minHeight: rs(46),
+  },
+  outlineBtnText: { color: Colors.primary, fontWeight: '700', fontSize: FontSize.sm },
   saveBtn: {
     backgroundColor: Colors.primary, borderRadius: Radius.full,
     paddingVertical: Spacing.sm, alignItems: 'center', justifyContent: 'center',

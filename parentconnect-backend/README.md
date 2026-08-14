@@ -1,6 +1,6 @@
 # ParentConnect Backend
 
-FastAPI backend for the ParentConnect app.
+FastAPI backend for the ParentConnect app. Uses **[Neon](https://neon.tech)** PostgreSQL (free tier, no credit card).
 
 ## Setup
 
@@ -19,31 +19,49 @@ FastAPI backend for the ParentConnect app.
    - **macOS**: `brew install tesseract`
    - **Linux**: `sudo apt install tesseract-ocr`
 
-5. Copy `.env` and fill in your credentials:
+5. Create a Neon project at [console.neon.tech](https://console.neon.tech) and run `neon/schema.sql` in the SQL Editor.
+
+6. Copy `.env.example` to `.env` and fill in credentials:
    ```
-   SUPABASE_URL=...
-   SUPABASE_SERVICE_ROLE_KEY=...
+   DATABASE_URL=postgresql://user:pass@ep-xxx.region.aws.neon.tech/neondb?sslmode=require
+   ENCRYPTION_KEY=...          # Fernet key for encrypting admin API keys in DB
    GROQ_API_KEY=...
    GOOGLE_PLACES_API_KEY=...
    STRIPE_SECRET_KEY=...
    STRIPE_WEBHOOK_SECRET=...
    FRONTEND_URL=...
+   PUBLIC_API_URL=http://YOUR-WIFI-IP:8000
+   GOOGLE_OAUTH_CLIENT_ID=...
+   GOOGLE_OAUTH_CLIENT_SECRET=...
    ```
 
-6. Run the Supabase SQL schema (see `schema.sql`)
+   Generate `ENCRYPTION_KEY`:
+   ```bash
+   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
 
-7. Create a public Supabase Storage bucket named `event-images`
+   `DATABASE_URL` and `ENCRYPTION_KEY` must stay in `.env` (server bootstrap). Other API keys
+   can be managed via the in-app Admin portal and are stored encrypted in `admin_settings`.
 
 ## Run
 
+```powershell
+.\start-backend.ps1
+```
+
+Or manually:
+
 ```bash
-uvicorn main:app --reload --port 8000
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 ## API Docs
 
 Visit http://localhost:8000/docs for interactive Swagger UI.
 
-## Supabase Schema
+## Database
 
-Run `schema.sql` in the Supabase SQL Editor.
+- Schema: `../neon/schema.sql` (run in Neon SQL Editor)
+- Event images are stored locally under `uploads/event-images/` and served at `/uploads/event-images/`
+
+Full setup guide for all projects: `C:\Users\tim\Projects\DATABASE-GUIDE.md`

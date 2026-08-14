@@ -30,7 +30,6 @@ var/
 sdist/
 develop-eggs/
 .installed.cfg
-lib/
 lib64/
 MANIFEST
 pip-log.txt
@@ -58,6 +57,9 @@ ENV/
 env/
 env.bak/
 venv.bak/
+
+# Backend uploads (event images)
+parentconnect-backend/uploads/
 
 # ─── Node / React Native / Expo Frontend ─────────────────────
 node_modules/
@@ -135,3 +137,5 @@ test-results/
 *.swo
 *.orig
 .sass-cache/
+.cursor/
+.expo-test-bundle/

@@ -1,3 +1,9 @@
+export interface Subcategory {
+  id: string;
+  label: string;
+  icon: string;
+}
+
 export interface Category {
   id: string;
   name: string;
@@ -5,7 +11,7 @@ export interface Category {
   icon: string;
   color: string;
   bgColor: string;
-  subcategories: string[];
+  subcategories: Subcategory[];
 }
 
 export const CATEGORIES: Category[] = [
@@ -14,9 +20,14 @@ export const CATEGORIES: Category[] = [
     name: 'Medical',
     description: 'Find local healthcare professionals and services',
     icon: 'medkit',
-    color: '#e74c3c',
-    bgColor: '#fdecea',
-    subcategories: ['GP', 'Paediatrician', 'Dentist', 'Hospital', 'Pharmacy'],
+    color: '#2563eb',
+    bgColor: '#eff6ff',
+    subcategories: [
+      { id: 'GP', label: 'GP', icon: 'medkit' },
+      { id: 'Hospital', label: 'Hospital', icon: 'business' },
+      { id: 'ENT', label: 'ENT', icon: 'ear-outline' },
+      { id: 'Paediatrician', label: 'Pead', icon: 'happy' },
+    ],
   },
   {
     id: 'fun',
@@ -25,7 +36,13 @@ export const CATEGORIES: Category[] = [
     icon: 'happy',
     color: '#e67e22',
     bgColor: '#fef3e7',
-    subcategories: ['Playground', 'Playgroups', 'Swimming', 'Sports', 'Library'],
+    subcategories: [
+      { id: 'Playground', label: 'Playground', icon: 'leaf' },
+      { id: 'Playgroups', label: 'Playgroups', icon: 'people' },
+      { id: 'Swimming', label: 'Swimming', icon: 'water' },
+      { id: 'Sports', label: 'Sports', icon: 'football' },
+      { id: 'Library', label: 'Library', icon: 'book' },
+    ],
   },
   {
     id: 'therapy',
@@ -34,7 +51,12 @@ export const CATEGORIES: Category[] = [
     icon: 'heart',
     color: '#9b59b6',
     bgColor: '#f5eefe',
-    subcategories: ['Occupational Therapy', 'Speech Therapy', 'Psychology', 'ABA Therapy'],
+    subcategories: [
+      { id: 'Occupational Therapy', label: 'OT', icon: 'hand-left' },
+      { id: 'Speech Therapy', label: 'Speech', icon: 'chatbubbles' },
+      { id: 'Psychology', label: 'Psychology', icon: 'heart' },
+      { id: 'ABA Therapy', label: 'ABA', icon: 'grid' },
+    ],
   },
   {
     id: 'education',
@@ -43,7 +65,12 @@ export const CATEGORIES: Category[] = [
     icon: 'school',
     color: '#f39c12',
     bgColor: '#fef9e7',
-    subcategories: ['Childcare', 'Kindergarten', 'Primary School', 'Tutoring'],
+    subcategories: [
+      { id: 'Childcare', label: 'Childcare', icon: 'home' },
+      { id: 'Kindergarten', label: 'Kindy', icon: 'color-palette' },
+      { id: 'Primary School', label: 'Primary', icon: 'school' },
+      { id: 'Tutoring', label: 'Tutoring', icon: 'pencil' },
+    ],
   },
   {
     id: 'tourism',
@@ -52,6 +79,16 @@ export const CATEGORIES: Category[] = [
     icon: 'camera',
     color: '#3498db',
     bgColor: '#ebf5fb',
-    subcategories: ['Zoo', 'Museum', 'Theme Park', 'Aquarium'],
+    subcategories: [
+      { id: 'Zoo', label: 'Zoo', icon: 'paw' },
+      { id: 'Museum', label: 'Museum', icon: 'business' },
+      { id: 'Theme Park', label: 'Theme Park', icon: 'rocket' },
+      { id: 'Aquarium', label: 'Aquarium', icon: 'fish' },
+    ],
   },
 ];
+
+/** Resolve subcategory search key from id */
+export function subcategorySearchKey(sub: Subcategory): string {
+  return sub.id;
+}

@@ -21,5 +21,11 @@ Set-Content .env $envContent
 
 Write-Host "✓  Updated .env: EXPO_PUBLIC_API_URL=http://${ip}:8000" -ForegroundColor Green
 Write-Host ""
+Write-Host "Backend (separate terminal):" -ForegroundColor Yellow
+Write-Host "  cd ..\parentconnect-backend" -ForegroundColor Gray
+Write-Host "  .\start-backend.ps1" -ForegroundColor Gray
+Write-Host "  (must use --host 0.0.0.0 — start-backend.ps1 does this)" -ForegroundColor Gray
+Write-Host "  Test on phone: http://${ip}:8000/api/health" -ForegroundColor Gray
+Write-Host ""
 Write-Host "Starting Expo..." -ForegroundColor Cyan
 npx expo start

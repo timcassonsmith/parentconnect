@@ -47,12 +47,18 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="whats-on"
+        options={{
+          title: "What's On",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={TAB_ICON_SIZE} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="search"
         options={{
-          title: 'Search',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'search' : 'search-outline'} size={TAB_ICON_SIZE} color={color} />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen

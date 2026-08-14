@@ -1,14 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  Alert, useWindowDimensions,
+  Alert, useWindowDimensions, TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
-import { api } from '../../api/client';
+import { useUserPreferences } from '../../context/UserPreferencesContext';
+import { api, API_URL } from '../../api/client';
 import { Colors, Spacing, Radius, Shadow, FontSize } from '../../constants/theme';
+import LocationRadiusPicker from '../../components/LocationRadiusPicker';
+import { DEFAULT_SEARCH_RADIUS_M } from '../../constants/searchRadius';
 import { rs, rf } from '../../constants/responsive';
 
 const CACHE_OPTIONS = [
@@ -20,8 +23,20 @@ const CACHE_OPTIONS = [
 export default function SettingsScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
+  const { defaultLocation, childrenAges, defaultSearchRadius, saveFamilyPreferences } = useUserPreferences();
   const { width } = useWindowDimensions();
   const [cacheFrequency, setCacheFrequency] = useState('weekly');
+  const [locInput, setLocInput] = useState(defaultLocation);
+  const [agesInput, setAgesInput] = useState(childrenAges);
+  const [radiusInput, setRadiusInput] = useState(defaultSearchRadius || DEFAULT_SEARCH_RADIUS_M);
+  const [connStatus, setConnStatus] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
+  const [connMessage, setConnMessage] = useState('');
+
+  useEffect(() => {
+    setLocInput(defaultLocation);
+    setAgesInput(childrenAges);
+    setRadiusInput(defaultSearchRadius || DEFAULT_SEARCH_RADIUS_M);
+  }, [defaultLocation, childrenAges, defaultSearchRadius]);
 
   const tablet = width >= 768;
   const hPad = tablet ? rs(32) : rs(16);
@@ -39,9 +54,24 @@ export default function SettingsScreen() {
     setCacheFrequency(value);
     if (!user?.email) return;
     try {
-      await api.updateUserSettings({ user_id: user.email, cache_frequency: value });
+      await api.updateUserSettings({
+        user_id: user.email,
+        cache_frequency: value,
+        default_location: locInput.trim(),
+        children_ages: agesInput.trim(),
+        default_search_radius: radiusInput,
+      });
     } catch {
       Alert.alert('Error', 'Could not save preference.');
+    }
+  };
+
+  const handleSavePreferences = async () => {
+    try {
+      await saveFamilyPreferences(locInput.trim(), agesInput.trim(), radiusInput);
+      Alert.alert('Saved', 'Your preferences have been updated.');
+    } catch {
+      Alert.alert('Error', 'Could not save preferences.');
     }
   };
 
@@ -50,6 +80,24 @@ export default function SettingsScreen() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
     ]);
+  };
+
+  const handleTestConnection = async () => {
+    setConnStatus('testing');
+    setConnMessage('');
+    try {
+      const data = await api.health();
+      setConnStatus('ok');
+      setConnMessage(data?.status === 'ok' ? 'Backend reachable' : 'Connected');
+    } catch (err: any) {
+      setConnStatus('fail');
+      const msg = err?.message || 'Connection failed';
+      setConnMessage(
+        msg.includes('Network') || msg.includes('timeout') || err?.code === 'ECONNABORTED'
+          ? `Cannot reach ${API_URL}. Start backend with .\\start-backend.ps1 and confirm your PC IP.`
+          : msg,
+      );
+    }
   };
 
   return (
@@ -88,6 +136,60 @@ export default function SettingsScreen() {
               <Ionicons name="chevron-forward" size={rs(18)} color={Colors.textMuted} />
             </TouchableOpacity>
           )}
+
+          {/* Default location & children */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Your Family</Text>
+            <Text style={styles.sectionSubtitle}>Used as the default when searching</Text>
+            <View style={styles.prefsCard}>
+              <LocationRadiusPicker
+                location={locInput}
+                onLocationChange={setLocInput}
+                radiusMeters={radiusInput}
+                onRadiusChange={setRadiusInput}
+              />
+              <Text style={[styles.fieldLabel, { marginTop: Spacing.md }]}>Children's ages</Text>
+              <Text style={styles.fieldHint}>Comma-separated, e.g. 3, 7, 12</Text>
+              <TextInput
+                style={styles.fieldInput}
+                placeholder="e.g. 4, 8"
+                placeholderTextColor={Colors.textMuted}
+                value={agesInput}
+                onChangeText={setAgesInput}
+              />
+              <TouchableOpacity style={styles.savePrefsBtn} onPress={handleSavePreferences}>
+                <Text style={styles.savePrefsText}>Save Preferences</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Account logins */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Account</Text>
+            <TouchableOpacity style={styles.menuRow} onPress={() => router.push('/business-auth')}>
+              <View style={[styles.menuIcon, { backgroundColor: '#fff7ed' }]}>
+                <Ionicons name="storefront" size={rs(18)} color={Colors.secondary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.menuLabel}>Business Login</Text>
+                <Text style={styles.menuSub}>For service providers</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={rs(18)} color={Colors.textMuted} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.menuRow, { marginTop: Spacing.sm }]}
+              onPress={() => router.push('/auth')}
+            >
+              <View style={[styles.menuIcon, { backgroundColor: Colors.primaryLight }]}>
+                <Ionicons name="shield-checkmark" size={rs(18)} color={Colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.menuLabel}>Admin Login</Text>
+                <Text style={styles.menuSub}>Google sign-in for administrators</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={rs(18)} color={Colors.textMuted} />
+            </TouchableOpacity>
+          </View>
 
           {/* Cache frequency */}
           <View style={styles.section}>
@@ -129,6 +231,34 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             </View>
           )}
+
+          {/* Backend connection */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Backend</Text>
+            <Text style={styles.sectionSubtitle}>Required for search and What's On</Text>
+            <View style={styles.prefsCard}>
+              <Text style={styles.fieldLabel}>API URL</Text>
+              <Text style={styles.apiUrl} selectable>{API_URL}</Text>
+              <TouchableOpacity
+                style={[styles.savePrefsBtn, connStatus === 'testing' && { opacity: 0.6 }]}
+                onPress={handleTestConnection}
+                disabled={connStatus === 'testing'}
+              >
+                <Text style={styles.savePrefsText}>
+                  {connStatus === 'testing' ? 'Testing…' : 'Test Connection'}
+                </Text>
+              </TouchableOpacity>
+              {connMessage ? (
+                <Text style={[
+                  styles.connResult,
+                  connStatus === 'ok' && { color: Colors.primary },
+                  connStatus === 'fail' && { color: Colors.error },
+                ]}>
+                  {connMessage}
+                </Text>
+              ) : null}
+            </View>
+          </View>
 
           {/* About */}
           <View style={styles.section}>
@@ -224,6 +354,30 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   menuLabel: { flex: 1, fontSize: FontSize.md, fontWeight: '600', color: Colors.text },
+  menuSub: { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: rs(2) },
+
+  prefsCard: {
+    backgroundColor: Colors.surface, borderRadius: Radius.lg,
+    padding: Spacing.md, ...Shadow.sm,
+  },
+  fieldLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.text, marginBottom: rs(4) },
+  fieldHint: { fontSize: FontSize.xs, color: Colors.textMuted, marginBottom: Spacing.sm },
+  fieldInput: {
+    backgroundColor: Colors.background, borderRadius: Radius.md,
+    paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm,
+    fontSize: FontSize.md, color: Colors.text,
+    borderWidth: 1, borderColor: Colors.border,
+  },
+  savePrefsBtn: {
+    marginTop: Spacing.md, backgroundColor: Colors.primary,
+    borderRadius: Radius.full, paddingVertical: Spacing.sm, alignItems: 'center',
+  },
+  savePrefsText: { color: '#fff', fontWeight: '700', fontSize: FontSize.md },
+  apiUrl: {
+    fontSize: FontSize.xs, color: Colors.textSecondary,
+    fontFamily: 'monospace', marginBottom: Spacing.sm,
+  },
+  connResult: { fontSize: FontSize.sm, marginTop: Spacing.sm },
 
   signOutBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm,

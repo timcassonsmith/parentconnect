@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setAuthToken } from '../api/client';
 
 export interface User {
   email: string;
   name: string;
   picture: string;
   isAdmin: boolean;
+  googleAccessToken?: string;
 }
 
 interface AuthContextType {
@@ -30,7 +32,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.getItem('user').then((stored) => {
       if (stored) {
         try {
-          setUser(JSON.parse(stored));
+          const parsed = JSON.parse(stored);
+          setUser(parsed);
+          setAuthToken(parsed.googleAccessToken || null);
         } catch {}
       }
       setIsLoading(false);
@@ -39,11 +43,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = async (userData: User) => {
     await AsyncStorage.setItem('user', JSON.stringify(userData));
+    setAuthToken(userData.googleAccessToken || null);
     setUser(userData);
   };
 
   const signOut = async () => {
     await AsyncStorage.removeItem('user');
+    setAuthToken(null);
     setUser(null);
   };
 

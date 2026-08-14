@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   TextInput, Alert, Platform, useWindowDimensions,
@@ -9,6 +9,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
+import { useUserPreferences } from '../../context/UserPreferencesContext';
+import SearchRadiusHint from '../../components/SearchRadiusHint';
+import { DEFAULT_SEARCH_RADIUS_M } from '../../constants/searchRadius';
 import { CATEGORIES } from '../../constants/categories';
 import { Colors, Spacing, Radius, Shadow, FontSize, IconSize, TAB_BAR_HEIGHT } from '../../constants/theme';
 import { rs, rf, isTablet, bp } from '../../constants/responsive';
@@ -53,10 +56,16 @@ const WHY_ITEMS = [
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { defaultLocation, defaultSearchRadius } = useUserPreferences();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const [location, setLocation] = useState('');
+  const [location, setLocation] = useState(defaultLocation || '');
   const [sheetVisible, setSheetVisible] = useState(false);
+  const radius = defaultSearchRadius || DEFAULT_SEARCH_RADIUS_M;
+
+  useEffect(() => {
+    if (defaultLocation && !location) setLocation(defaultLocation);
+  }, [defaultLocation]);
 
   const tablet = width >= 768;
   const hPad = tablet ? rs(32) : rs(16);
@@ -66,7 +75,10 @@ export default function HomeScreen() {
       Alert.alert('Location Required', 'Please enter your suburb or city first.');
       return;
     }
-    router.push({ pathname: '/search', params: { categoryId, location } });
+    router.push({
+      pathname: '/search',
+      params: { categoryId, location, radius: String(radius) },
+    });
   };
 
   const handleEventTypeSelect = async (eventType: string) => {
@@ -168,11 +180,37 @@ export default function HomeScreen() {
         </View>
 
         {location.trim() ? (
-          <Text style={styles.locationHint}>
-            Now select a category below to find services in{' '}
-            <Text style={styles.locationHintBold}>"{location}"</Text>
-          </Text>
+          <>
+            <SearchRadiusHint radiusMeters={radius} />
+            <Text style={styles.locationHint}>
+              Now select a category below to find services in{' '}
+              <Text style={styles.locationHintBold}>"{location}"</Text>
+            </Text>
+          </>
         ) : null}
+
+        {/* What's On CTA */}
+        <TouchableOpacity
+          style={styles.whatsOnCard}
+          onPress={() =>
+            router.push({
+              pathname: '/whats-on',
+              params: location.trim() ? { location, radius: String(radius) } : {},
+            })
+          }
+          activeOpacity={0.9}
+        >
+          <View style={styles.whatsOnIcon}>
+            <Ionicons name="sparkles" size={rs(22)} color={Colors.primary} />
+          </View>
+          <View style={styles.whatsOnText}>
+            <Text style={styles.whatsOnTitle}>What's On near you?</Text>
+            <Text style={styles.whatsOnSubtitle}>
+              Activity Planner — playgroups, outings & community events
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={rs(20)} color={Colors.primary} />
+        </TouchableOpacity>
 
         {/* ── Categories ── */}
         <View style={[styles.categoriesSection, tablet && styles.categoriesSectionTablet]}>
@@ -329,6 +367,23 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   locationHintBold: { color: Colors.primary, fontWeight: '700' },
+
+  whatsOnCard: {
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
+    backgroundColor: Colors.primaryLight,
+    borderRadius: Radius.lg, padding: Spacing.md,
+    marginBottom: Spacing.lg,
+    borderWidth: 1, borderColor: Colors.primary + '30',
+    ...Shadow.sm,
+  },
+  whatsOnIcon: {
+    width: rs(44), height: rs(44), borderRadius: Radius.md,
+    backgroundColor: Colors.surface,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  whatsOnText: { flex: 1 },
+  whatsOnTitle: { fontSize: FontSize.base, fontWeight: '700', color: Colors.text },
+  whatsOnSubtitle: { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: rs(2) },
 
   // ── Categories
   categoriesSection: { gap: Spacing.md, marginBottom: Spacing.xl },
